@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Speak your text</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 20px; max-width: 800px; }
+    h1 { margin-bottom: 8px; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    textarea { width: 100%; height: 160px; font-size: 16px; }
+    input[type="text"] { width: 100%; font-size: 14px; }
+    label { font-weight: 600; }
+    select, input[type="range"] { width: 100%; }
+    button { padding: 10px 16px; font-weight: 600; cursor: pointer; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(240px, 1fr)); gap: 16px; }
+    .muted { color: #666; font-size: 13px; }
+    .badge { display: inline-block; padding: 2px 8px; background:#f0f0f0; border-radius: 8px; margin-left:6px; font-size:12px; }
+  </style>
+</head>
+<body>
+  <h1>Speak text</h1>
+  <p class="muted">Type your announcement, choose a voice, adjust rate/pitch, then click Speak. Or send a link with ?msg=Your+Text to auto‑speak.</p>
+
+  <textarea id="text" placeholder="Type what you want spoken..."></textarea>
+
+  <div class="grid" style="margin-top:12px;">
+    <div>
+      <label for="voice">Voice <span id="voiceCount" class="badge"></span></label>
+      <select id="voice"></select>
+    </div>
+    <div>
+      <label for="rate">Rate: <span id="rateVal">1.00</span></label>
+      <input id="rate" type="range" min="0.5" max="1.5" step="0.05" value="1.00" />
+    </div>
+    <div>
+      <label for="pitch">Pitch: <span id="pitchVal">1.00</span></label>
+      <input id="pitch" type="range" min="0.7" max="1.3" step="0.05" value="1.00" />
+    </div>
+    <div>
+      <label for="volume">Volume: <span id="volumeVal">1.00</span></label>
+      <input id="volume" type="range" min="0.0" max="1.0" step="0.05" value="1.00" />
+    </div>
+  </div>
+
+  <div class="row" style="margin-top:16px;">
+    <button id="speak">Speak</button>
+    <button id="stop">Stop</button>
+    <button id="bankPreset">Bank preset</button>
+    <button id="testLine">Insert test</button>
+  </div>
+
+  <h2 style="margin-top:24px;">Commands</h2>
+  <p class="muted">Examples: <code>say Welcome to Meru University</code>, <code>rate 0.9</code>, <code>pitch 0.9</code>, <code>voice 2</code>, <code>stop</code></p>
+  <input id="cmd" type="text" placeholder="Type a command and press Enter..." />
+
+  <script>
+    const synth = window.speechSynthesis;
+    const textEl = document.getElementById('text');
+    const voiceSel = document.getElementById('voice');
+    const voiceCount = document.getElementById('voiceCount');
+    const rate = document.getElementById('rate');
+    const pitch = document.getElementById('pitch');
+    const volume = document.getElementById('volume');
+    const rateVal = document.getElementById('rateVal');
+    const pitchVal = document.getElementById('pitchVal');
+    const volumeVal = document.getElementById('volumeVal');
+    const speakBtn = document.getElementById('speak');
+    const stopBtn = document.getElementById('stop');
+    const bankPresetBtn = document.getElementById('bankPreset');
+    const testLineBtn = document.getElementById('testLine');
+    const cmd = document.getElementById('cmd');
+
+    let voices = [];
+
+    function populateVoices() {
+      voices = synth.getVoices();
+      voiceSel.innerHTML = '';
+      voices.forEach((v, i) => {
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = `${i}: ${v.name} (${v.lang})`;
+        voiceSel.appendChild(opt);
+      });
+      voiceCount.textContent = `${voices.length} voices`;
+      const idx = voices.findIndex(v => v.lang && v.lang.toLowerCase().startsWith('en'));
+      voiceSel.value = idx >= 0 ? idx : 0;
+    }
+
+    populateVoices();
+    if (speechSynthesis.onvoiceschanged !== undefined) {
+      speechSynthesis.onvoiceschanged = populateVoices;
+    }
+
+    function speak(text) {
+      if (!text || !text.trim()) return;
+      synth.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      const v = voices[parseInt(voiceSel.value, 10)] || voices[0];
+      if (v) utter.voice = v;
+      utter.rate = parseFloat(rate.value);
+      utter.pitch = parseFloat(pitch.value);
+      utter.volume = parseFloat(volume.value);
+      synth.speak(utter);
+    }
+
+    function stop() {
+      synth.cancel();
+    }
+
+    rate.addEventListener('input', () => rateVal.textContent = Number(rate.value).toFixed(2));
+    pitch.addEventListener('input', () => pitchVal.textContent = Number(pitch.value).toFixed(2));
+    volume.addEventListener('input', () => volumeVal.textContent = Number(volume.value).toFixed(2));
+
+    speakBtn.addEventListener('click', () => speak(textEl.value));
+    stopBtn.addEventListener('click', stop);
+
+    bankPresetBtn.addEventListener('click', () => {
+      rate.value = 0.90; rate.dispatchEvent(new Event('input'));
+      pitch.value = 0.90; pitch.dispatchEvent(new Event('input'));
+      volume.value = 1.00; volume.dispatchEvent(new Event('input'));
+      const line = 'Successfully authenticated. Customer number four, proceed to counter number seven.';
+      textEl.value = line;
+      speak(line);
+    });
+
+    testLineBtn.addEventListener('click', () => {
+      textEl.value = 'Welcome to Meru University. This is a test of the speaking system.';
+    });
+
+    cmd.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      const input = cmd.value.trim();
+      cmd.value = '';
+      if (!input) return;
+
+      const [head, ...tail] = input.split(' ');
+      const arg = tail.join(' ');
+      switch (head.toLowerCase()) {
+        case 'say':
+          speak(arg || textEl.value);
+          break;
+        case 'rate':
+          if (arg) { rate.value = arg; rate.dispatchEvent(new Event('input')); }
+          break;
+        case 'pitch':
+          if (arg) { pitch.value = arg; pitch.dispatchEvent(new Event('input')); }
+          break;
+        case 'volume':
+          if (arg) { volume.value = arg; volume.dispatchEvent(new Event('input')); }
+          break;
+        case 'voice':
+          if (arg) voiceSel.value = parseInt(arg, 10);
+          break;
+        case 'stop':
+          stop();
+          break;
+        case 'help':
+          alert('Commands:\\n- say <text>\\n- rate <0.5..1.5>\\n- pitch <0.7..1.3>\\n- volume <0..1>\\n- voice <index>\\n- stop');
+          break;
+        default:
+          speak(input);
+      }
+    });
+
+    // Auto-speak message from URL
+    const params = new URLSearchParams(window.location.search);
+    const autoMsg = params.get("msg");
+    if (autoMsg) {
+      textEl.value = autoMsg;
+      speak(autoMsg);
+    }
+  </script>
+</body>
+</html>
